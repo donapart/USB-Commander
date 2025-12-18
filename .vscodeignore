@@ -1,0 +1,43 @@
+# Source files
+src/**
+tsconfig.json
+webpack.config.js
+
+# Tests
+__tests__/**
+*.test.ts
+package.test.json
+
+# Build artifacts - keep ONLY out/
+dist/**
+
+# Keep bundled extension
+!out/**
+
+# Dependencies (bundled)
+node_modules/**
+
+# Git
+.git/**
+.gitignore
+.github/**
+
+# Documentation
+README.md
+LICENSE
+CHANGELOG.md
+docs/**
+
+# Development files
+.vscode/**
+.vscode-test/**
+.eslintrc.json
+.prettierrc
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Misc
+*.map
+*.log

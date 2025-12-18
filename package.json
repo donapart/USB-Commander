@@ -1,0 +1,312 @@
+{
+  "name": "usb-commander",
+  "displayName": "USB Commander",
+  "publisher": "usb-commander",
+  "description": "Professional USB Management: Flash ISOs, Ventoy, QEMU Test-Boot, Profiles – with bulletproof Safety Guards and Audit Logging.",
+  "version": "1.0.0",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/usb-commander/usb-commander"
+  },
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "keywords": [
+    "usb",
+    "flash",
+    "iso",
+    "ventoy",
+    "bootable",
+    "dd",
+    "rufus"
+  ],
+  "activationEvents": [
+    "onView:usb-commander.devices",
+    "onView:usb-commander.profiles",
+    "onView:usb-commander.jobs"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "usb-commander.scan",
+        "title": "USB: Scan Devices",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "usb-commander.flash",
+        "title": "USB: Flash Image",
+        "icon": "$(zap)"
+      },
+      {
+        "command": "usb-commander.flashWizard",
+        "title": "USB: Flash Wizard (GUI)",
+        "icon": "$(wand)"
+      },
+      {
+        "command": "usb-commander.backup",
+        "title": "USB: Backup Device",
+        "icon": "$(save)"
+      },
+      {
+        "command": "usb-commander.testBoot",
+        "title": "USB: Test Boot (QEMU)",
+        "icon": "$(vm)"
+      },
+      {
+        "command": "usb-commander.ventoyInstall",
+        "title": "USB: Install Ventoy",
+        "icon": "$(package)"
+      },
+      {
+        "command": "usb-commander.ventoyAddIso",
+        "title": "USB: Add ISO to Ventoy",
+        "icon": "$(add)"
+      },
+      {
+        "command": "usb-commander.ventoyUpdate",
+        "title": "USB: Update Ventoy",
+        "icon": "$(arrow-up)"
+      },
+      {
+        "command": "usb-commander.ventoyListIsos",
+        "title": "USB: List Ventoy ISOs",
+        "icon": "$(list-flat)"
+      },
+      {
+        "command": "usb-commander.ventoyDeleteIso",
+        "title": "USB: Delete Ventoy ISO",
+        "icon": "$(trash)"
+      },
+      {
+        "command": "usb-commander.testIso",
+        "title": "USB: Test ISO (QEMU)",
+        "icon": "$(beaker)"
+      },
+      {
+        "command": "usb-commander.refreshProfiles",
+        "title": "Refresh Profiles",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "usb-commander.download",
+        "title": "USB: Download ISO",
+        "icon": "$(cloud-download)"
+      },
+      {
+        "command": "usb-commander.healthCheck",
+        "title": "USB: Health Check",
+        "icon": "$(heart)"
+      },
+      {
+        "command": "usb-commander.showAuditLog",
+        "title": "USB: Show Audit Log",
+        "icon": "$(output)"
+      },
+      {
+        "command": "usb-commander.createProfile",
+        "title": "USB: Create Profile",
+        "icon": "$(add)"
+      },
+      {
+        "command": "usb-commander.applyProfile",
+        "title": "USB: Apply Profile",
+        "icon": "$(play)"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "usb-commander.scan",
+        "key": "ctrl+shift+u",
+        "mac": "cmd+shift+u"
+      },
+      {
+        "command": "usb-commander.flashWizard",
+        "key": "ctrl+shift+f",
+        "mac": "cmd+shift+f"
+      }
+    ],
+    "configuration": {
+      "title": "USB Commander",
+      "properties": {
+        "usbCommander.safety.maxSizeGb": {
+          "type": "number",
+          "default": 2048,
+          "description": "Maximum device size in GB (larger devices are blocked)."
+        },
+        "usbCommander.safety.confirmationMode": {
+          "type": "string",
+          "default": "typed",
+          "enum": [
+            "typed",
+            "dialog",
+            "both"
+          ],
+          "enumDescriptions": [
+            "Require typing confirmation code (most secure)",
+            "Simple dialog confirmation",
+            "Both dialog and typed confirmation"
+          ],
+          "description": "Confirmation mode for destructive operations."
+        },
+        "usbCommander.safety.showExecutionPlan": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show detailed execution plan before destructive operations."
+        },
+        "usbCommander.flash.verifyAfter": {
+          "type": "boolean",
+          "default": false,
+          "description": "Verify data after flashing (slower but safer)."
+        },
+        "usbCommander.flash.ejectAfter": {
+          "type": "boolean",
+          "default": true,
+          "description": "Safely eject device after successful flash."
+        },
+        "usbCommander.paths.ventoy": {
+          "type": "string",
+          "default": "",
+          "description": "Path to Ventoy2Disk executable."
+        },
+        "usbCommander.paths.qemu": {
+          "type": "string",
+          "default": "",
+          "description": "Path to QEMU executable (qemu-system-x86_64)."
+        },
+        "usbCommander.paths.downloads": {
+          "type": "string",
+          "default": "",
+          "description": "Default directory for ISO downloads."
+        },
+        "usbCommander.audit.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Enable audit logging for all operations."
+        },
+        "usbCommander.audit.retentionDays": {
+          "type": "number",
+          "default": 30,
+          "description": "Days to keep audit logs."
+        },
+        "usbCommander.logLevel": {
+          "type": "string",
+          "default": "info",
+          "enum": [
+            "debug",
+            "info",
+            "warn",
+            "error"
+          ],
+          "description": "Log level for Output Channel."
+        }
+      }
+    },
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "usb-commander",
+          "title": "USB Commander",
+          "icon": "$(plug)"
+        }
+      ]
+    },
+    "views": {
+      "usb-commander": [
+        {
+          "id": "usb-commander.devices",
+          "name": "Devices"
+        },
+        {
+          "id": "usb-commander.profiles",
+          "name": "Profiles"
+        },
+        {
+          "id": "usb-commander.jobs",
+          "name": "Jobs"
+        }
+      ]
+    },
+    "menus": {
+      "view/title": [
+        {
+          "command": "usb-commander.scan",
+          "when": "view == usb-commander.devices",
+          "group": "navigation"
+        },
+        {
+          "command": "usb-commander.createProfile",
+          "when": "view == usb-commander.profiles",
+          "group": "navigation"
+        },
+        {
+          "command": "usb-commander.refreshProfiles",
+          "when": "view == usb-commander.profiles",
+          "group": "navigation"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "usb-commander.flash",
+          "when": "view == usb-commander.devices && viewItem == device",
+          "group": "inline"
+        },
+        {
+          "command": "usb-commander.testBoot",
+          "when": "view == usb-commander.devices && viewItem == device",
+          "group": "inline"
+        },
+        {
+          "command": "usb-commander.backup",
+          "when": "view == usb-commander.devices && viewItem == device",
+          "group": "1_actions"
+        },
+        {
+          "command": "usb-commander.ventoyInstall",
+          "when": "view == usb-commander.devices && viewItem == device",
+          "group": "2_ventoy"
+        },
+        {
+          "command": "usb-commander.healthCheck",
+          "when": "view == usb-commander.devices && viewItem == device",
+          "group": "3_health"
+        },
+        {
+          "command": "usb-commander.applyProfile",
+          "when": "view == usb-commander.profiles && viewItem == profile",
+          "group": "inline"
+        }
+      ]
+    }
+  },
+  "scripts": {
+    
+    "build": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "lint": "eslint src --ext ts",
+    "test": "npm run build && node ./dist/test/runTest.js",
+    "package": "vsce package"
+  },
+  "devDependencies": {
+    "@types/mocha": "^10.0.6",
+    "@types/node": "^20.x",
+    "@types/vscode": "^1.90.0",
+    "@typescript-eslint/eslint-plugin": "^7.0.0",
+    "@typescript-eslint/parser": "^7.0.0",
+    "@vscode/test-electron": "^2.3.8",
+    "@vscode/vsce": "^2.24.0",
+    "eslint": "^8.56.0",
+    "mocha": "^10.2.0",
+    "ts-loader": "^9.5.4",
+    "typescript": "^5.4.0",
+    "webpack": "^5.104.0",
+    "webpack-cli": "^6.0.1"
+  },
+  "dependencies": {
+    "simple-plist": "^1.4.0"
+  }
+}

@@ -1,0 +1,72 @@
+{
+  "usb-commander.scan.title": "USB: Geräte scannen",
+  "usb-commander.flash.title": "USB: Image flashen",
+  "usb-commander.flashWizard.title": "USB: Flash-Assistent (GUI)",
+  "usb-commander.backup.title": "USB: Gerät sichern",
+  "usb-commander.testBoot.title": "USB: Boot testen (QEMU)",
+  "usb-commander.ventoyInstall.title": "USB: Ventoy installieren",
+  "usb-commander.ventoyAddIso.title": "USB: ISO zu Ventoy hinzufügen",
+  "usb-commander.ventoyUpdate.title": "USB: Ventoy aktualisieren",
+  "usb-commander.ventoyListIsos.title": "USB: Ventoy ISOs auflisten",
+  "usb-commander.ventoyDeleteIso.title": "USB: Ventoy ISO löschen",
+  "usb-commander.testIso.title": "USB: ISO testen (QEMU)",
+  "usb-commander.refreshProfiles.title": "Profile aktualisieren",
+  "usb-commander.download.title": "USB: ISO herunterladen",
+  "usb-commander.healthCheck.title": "USB: Integritätsprüfung",
+  "usb-commander.showAuditLog.title": "USB: Audit-Log anzeigen",
+  "usb-commander.createProfile.title": "USB: Profil erstellen",
+  "usb-commander.applyProfile.title": "USB: Profil anwenden",
+
+  "usbCommander.displayName": "USB Commander",
+  "usbCommander.description": "Professionelles USB-Management: ISOs flashen, Ventoy, QEMU Test-Boot, Profile – mit umfassenden Sicherheitsvorkehrungen und Audit-Logging.",
+
+  "usbCommander.safety.maxSizeGb.description": "Maximale Gerätegröße in GB (größere Geräte werden blockiert).",
+  "usbCommander.safety.confirmationMode.description": "Bestätigungsmodus für destruktive Operationen.",
+  "usbCommander.safety.confirmationMode.typed": "Getippte Bestätigung erforderlich (sicherste Option)",
+  "usbCommander.safety.confirmationMode.dialog": "Einfache Dialog-Bestätigung",
+  "usbCommander.safety.confirmationMode.both": "Dialog und getippte Bestätigung",
+  "usbCommander.safety.showExecutionPlan.description": "Detaillierten Ausführungsplan vor destruktiven Operationen anzeigen.",
+  
+  "usbCommander.flash.verifyAfter.description": "Daten nach dem Flashen verifizieren (langsamer, aber sicherer).",
+  "usbCommander.flash.ejectAfter.description": "Gerät nach erfolgreichem Flash sicher auswerfen.",
+  
+  "usbCommander.paths.ventoy.description": "Pfad zur Ventoy2Disk-Executable.",
+  "usbCommander.paths.qemu.description": "Pfad zur QEMU-Executable (qemu-system-x86_64).",
+  "usbCommander.paths.downloads.description": "Standard-Verzeichnis für ISO-Downloads.",
+  
+  "usbCommander.audit.enabled.description": "Audit-Logging für alle Operationen aktivieren.",
+  "usbCommander.audit.retentionDays.description": "Tage, für die Audit-Logs aufbewahrt werden.",
+  
+  "usbCommander.logLevel.description": "Log-Level für den Ausgabekanal.",
+
+  "usbCommander.views.devices": "Geräte",
+  "usbCommander.views.profiles": "Profile",
+  "usbCommander.views.jobs": "Aufträge",
+
+  "usbCommander.walkthrough.gettingStarted.title": "Erste Schritte mit USB Commander",
+  "usbCommander.walkthrough.gettingStarted.description": "Lernen Sie, wie Sie Ihr erstes bootfähiges USB-Laufwerk sicher flashen",
+  "usbCommander.walkthrough.gettingStarted.openView.title": "USB Commander öffnen",
+  "usbCommander.walkthrough.gettingStarted.openView.description": "Klicken Sie auf das USB-Symbol in der Aktivitätsleiste, um USB Commander zu öffnen.",
+  "usbCommander.walkthrough.gettingStarted.scanDevices.title": "Nach Geräten scannen",
+  "usbCommander.walkthrough.gettingStarted.scanDevices.description": "Scannen Sie nach angeschlossenen USB-Geräten.",
+  "usbCommander.walkthrough.gettingStarted.flashWizard.title": "Flash-Assistent verwenden",
+  "usbCommander.walkthrough.gettingStarted.flashWizard.description": "Der Flash-Assistent führt Sie Schritt für Schritt durch den Flash-Prozess.",
+
+  "usbCommander.walkthrough.advancedFeatures.title": "Erweiterte Funktionen",
+  "usbCommander.walkthrough.advancedFeatures.description": "Entdecken Sie Ventoy, QEMU-Tests, Profile und mehr",
+  "usbCommander.walkthrough.advancedFeatures.ventoy.title": "Multi-Boot mit Ventoy",
+  "usbCommander.walkthrough.advancedFeatures.ventoy.description": "Installieren Sie Ventoy, um ein Multi-Boot-USB-Laufwerk zu erstellen.",
+  "usbCommander.walkthrough.advancedFeatures.qemu.title": "Mit QEMU testen",
+  "usbCommander.walkthrough.advancedFeatures.qemu.description": "Testen Sie Ihr bootfähiges USB oder ISO ohne Neustart.",
+  "usbCommander.walkthrough.advancedFeatures.profiles.title": "Automatisierung mit Profilen",
+  "usbCommander.walkthrough.advancedFeatures.profiles.description": "Erstellen Sie Profile zur Automatisierung komplexer Arbeitsabläufe.",
+
+  "usbCommander.walkthrough.safety.title": "Sicherheit & Best Practices",
+  "usbCommander.walkthrough.safety.description": "Lernen Sie, USB Commander sicher und effektiv zu nutzen",
+  "usbCommander.walkthrough.safety.safetyPolicy.title": "Sicherheitsrichtlinien verstehen",
+  "usbCommander.walkthrough.safety.safetyPolicy.description": "USB Commander verwendet ein 3-stufiges Sicherheitssystem zum Schutz Ihrer Daten.",
+  "usbCommander.walkthrough.safety.auditLog.title": "Audit-Logging",
+  "usbCommander.walkthrough.safety.auditLog.description": "Jede Operation wird zur Nachvollziehbarkeit protokolliert.",
+  "usbCommander.walkthrough.safety.backupRecovery.title": "Backup & Wiederherstellung",
+  "usbCommander.walkthrough.safety.backupRecovery.description": "Erstellen Sie Backups und stellen Sie fehlgeschlagene Operationen wieder her."
+}
