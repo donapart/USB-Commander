@@ -40,7 +40,7 @@ export class ChecksumVerifier {
       const totalSize = stats.size;
       let processedSize = 0;
 
-      stream.on('data', (chunk) => {
+      stream.on('data', (chunk: string | Buffer) => {
         hash.update(chunk);
         processedSize += chunk.length;
         

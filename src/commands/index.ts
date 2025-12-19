@@ -3,6 +3,8 @@
  */
 
 import * as vscode from "vscode";
+import * as path from "path";
+import * as os from "os";
 import type { Platform, UsbDevice } from "../core/types";
 import type { DiscoveryAdapter } from "../discovery";
 import type { SafetyPolicy } from "../safety";
@@ -16,6 +18,15 @@ import type { DistroTreeProvider, VersionItem } from "../providers/distro-tree";
 import { PersistenceManager } from "../execution/persistence-manager";
 import { UnattendedManager } from "../execution/unattended-manager";
 import { RawDeviceHandler } from "../native/raw-handler";
+import { RpiConfigurator } from "../engines/rpi";
+import { ImageVerifier } from "../safety/verifier";
+import { DiskManager } from "../engines/disk-manager";
+import { NetbootEngine } from "../engines/netboot";
+import { WindowsToGoEngine } from "../engines/windows-to-go";
+import { CloneEngine } from "../engines/clone";
+import { DeviceTrustStore } from "../safety/trust-store";
+import { RiskAnalyzer } from "../safety/risk-analyzer";
+import { DeviceUnmounter } from "../safety/unmounter";
 import { FlashWizard } from "./flash-wizard";
 import { ProfileStepEngine } from "../profiles/step-engine";
 
@@ -103,6 +114,43 @@ export function registerCommands(
 
       // Execution Plan erstellen
       const plan = planBuilder.flash(device, imagePath, false);
+
+      // RISK ANALYSIS
+      const riskAnalyzer = new RiskAnalyzer();
+      const riskAssessment = riskAnalyzer.analyze(device, plan);
+      const riskReport = riskAnalyzer.formatReport(riskAssessment, device, plan);
+
+      // Show risk report
+      const doc = await vscode.workspace.openTextDocument({
+        content: riskReport,
+        language: 'markdown'
+      });
+      await vscode.window.showTextDocument(doc, { preview: false, viewColumn: vscode.ViewColumn.Beside });
+
+      if (riskAssessment.level === 'critical') {
+        const forceConfirm = await vscode.window.showErrorMessage(
+          `🚫 KRITISCHES RISIKO (${riskAssessment.score}/100)! ${riskAssessment.recommendation}`,
+          { modal: true },
+          "Trotzdem fortfahren"
+        );
+        if (forceConfirm !== "Trotzdem fortfahren") return;
+      } else if (riskAssessment.level === 'high') {
+        const proceed = await vscode.window.showWarningMessage(
+          `⚠️ HOHES RISIKO (${riskAssessment.score}/100): ${riskAssessment.recommendation}`,
+          { modal: true },
+          "Fortfahren"
+        );
+        if (proceed !== "Fortfahren") return;
+      }
+
+      // Auto-Unmount
+      const unmounter = new DeviceUnmounter(ctx.platform, runner);
+      try {
+        await unmounter.unmountAll(device);
+      } catch (error) {
+        vscode.window.showErrorMessage(`Unmount fehlgeschlagen: ${error}`);
+        return;
+      }
 
       // Plan anzeigen
       const showPlan = vscode.workspace.getConfiguration("usbCommander.safety").get("showExecutionPlan", true);
@@ -246,6 +294,33 @@ export function registerCommands(
       if (!targetUri) return;
 
       const plan = planBuilder.backup(device, targetUri.fsPath);
+      
+      // Native Backup (Windows or if preferred)
+      if (ctx.platform === "windows") {
+        const job = jobManager.create("backup", {
+          targetDevice: device,
+          outputPath: targetUri.fsPath,
+        }, device, plan);
+
+        vscode.window.withProgress({
+          location: vscode.ProgressLocation.Notification,
+          title: `Backup: ${device.label}`,
+          cancellable: true
+        }, async (progress, token) => {
+          const rawHandler = new RawDeviceHandler();
+          try {
+            await rawHandler.backupDevice(device.rawWritePath, targetUri.fsPath, device.sizeBytes, (percent, speed) => {
+              progress.report({ message: `${percent.toFixed(1)}% (${speed})`, increment: 0 });
+            });
+            vscode.window.showInformationMessage(`Backup erfolgreich: ${targetUri.fsPath}`);
+          } catch (error) {
+            vscode.window.showErrorMessage(`Backup fehlgeschlagen: ${error}`);
+          }
+        });
+        return;
+      }
+
+      // Standard Shell Backup (Linux/macOS)
       const commands = plan.steps
         .filter(s => s.command && !s.command.startsWith("#"))
         .map(s => s.command!);
@@ -261,6 +336,284 @@ export function registerCommands(
       });
 
       vscode.window.showInformationMessage(`Backup für ${device.label} gestartet.`);
+    })
+  );
+
+  // ==========================================================================
+  // RECLAIM SPACE (FACTORY RESET)
+  // ==========================================================================
+  context.subscriptions.push(
+    vscode.commands.registerCommand("usb-commander.reclaimSpace", async (item?: DeviceItem) => {
+      let device: UsbDevice | undefined;
+      if (item?.device && item.itemType === "device") {
+        device = item.device;
+      } else {
+        device = await selectDevice(deviceProvider, safetyPolicy);
+      }
+      if (!device) return;
+
+      if (safetyPolicy.isBlocked(device)) {
+        vscode.window.showErrorMessage(`${device.label} ist blockiert.`);
+        return;
+      }
+
+      const confirmText = safetyPolicy.getConfirmText(device);
+      const input = await vscode.window.showInputBox({
+        prompt: `⚠️ FACTORY RESET: ALLE DATEN WERDEN GELÖSCHT! Tippe "${confirmText}"`,
+        placeHolder: confirmText,
+      });
+
+      if (input !== confirmText) return;
+
+      const diskManager = new DiskManager(ctx.platform, runner);
+      try {
+        await diskManager.reclaimSpace(device);
+        vscode.window.showInformationMessage(`Factory Reset erfolgreich: ${device.label}`);
+      } catch (error) {
+        vscode.window.showErrorMessage(`Factory Reset fehlgeschlagen: ${error}`);
+      }
+    })
+  );
+
+  // ==========================================================================
+  // NETBOOT (iPXE)
+  // ==========================================================================
+  context.subscriptions.push(
+    vscode.commands.registerCommand("usb-commander.createNetboot", async (item?: DeviceItem) => {
+      let device: UsbDevice | undefined;
+      if (item?.device && item.itemType === "device") {
+        device = item.device;
+      } else {
+        device = await selectDevice(deviceProvider, safetyPolicy);
+      }
+      if (!device) return;
+
+      if (safetyPolicy.isBlocked(device)) {
+        vscode.window.showErrorMessage(`${device.label} ist blockiert.`);
+        return;
+      }
+
+      const netbootEngine = new NetbootEngine(runner, ctx.downloaderEngine);
+      const downloadDir = vscode.workspace.getConfiguration("usbCommander.paths").get<string>("downloads") || os.tmpdir();
+      const imagePath = path.join(downloadDir, "netboot.xyz.img");
+
+      // 1. Download
+      await netbootEngine.createNetbootStick(device, downloadDir);
+
+      // 2. Flash (Reuse existing flash logic)
+      const plan = planBuilder.flash(device, imagePath, false);
+      const commands = plan.steps.map(s => s.command!);
+
+      // Confirm
+      const confirmText = safetyPolicy.getConfirmText(device);
+      const input = await vscode.window.showInputBox({
+        prompt: `Netboot Image flashen? Tippe "${confirmText}"`,
+        placeHolder: confirmText,
+      });
+      if (input !== confirmText) return;
+
+      await runner.run(`Flash Netboot ${device.label}`, commands, {
+        deviceId: device.id
+      });
+    })
+  );
+
+  // ==========================================================================
+  // WINDOWS TO GO
+  // ==========================================================================
+  context.subscriptions.push(
+    vscode.commands.registerCommand("usb-commander.windowsToGo", async (item?: DeviceItem) => {
+      if (ctx.platform !== "windows") {
+        vscode.window.showErrorMessage("Windows To Go ist nur unter Windows verfügbar.");
+        return;
+      }
+
+      let device: UsbDevice | undefined;
+      if (item?.device && item.itemType === "device") {
+        device = item.device;
+      } else {
+        device = await selectDevice(deviceProvider, safetyPolicy);
+      }
+      if (!device) return;
+
+      const isoUri = await vscode.window.showOpenDialog({
+        canSelectFiles: true,
+        filters: { "Windows ISO": ["iso"] },
+        title: "Windows ISO auswählen"
+      });
+      if (!isoUri || isoUri.length === 0) return;
+
+      if (safetyPolicy.isBlocked(device)) {
+        vscode.window.showErrorMessage(`${device.label} ist blockiert.`);
+        return;
+      }
+
+      const confirmText = safetyPolicy.getConfirmText(device);
+      const input = await vscode.window.showInputBox({
+        prompt: `⚠️ WINDOWS TO GO: ALLE DATEN WERDEN GELÖSCHT! Tippe "${confirmText}"`,
+        placeHolder: confirmText,
+      });
+      if (input !== confirmText) return;
+
+      const w2gEngine = new WindowsToGoEngine(runner);
+      try {
+        await w2gEngine.createWindowsToGo(device, isoUri[0].fsPath);
+        vscode.window.showInformationMessage(`Windows To Go Erstellung gestartet.`);
+      } catch (error) {
+        vscode.window.showErrorMessage(`Fehler: ${error}`);
+      }
+    })
+  );
+
+  // ==========================================================================
+  // WIPE
+  // ==========================================================================
+  context.subscriptions.push(
+    vscode.commands.registerCommand("usb-commander.wipe", async (item?: DeviceItem) => {
+      let device: UsbDevice | undefined;
+      if (item?.device && item.itemType === "device") {
+        device = item.device;
+      } else {
+        device = await selectDevice(deviceProvider, safetyPolicy);
+      }
+      if (!device) return;
+
+      // Safety Check
+      if (safetyPolicy.isBlocked(device)) {
+        vscode.window.showErrorMessage(`${device.label} ist blockiert.`);
+        return;
+      }
+
+      const confirmText = safetyPolicy.getConfirmText(device);
+      const input = await vscode.window.showInputBox({
+        prompt: `⚠️ WIPE: ALLE DATEN WERDEN MIT NULLEN ÜBERSCHRIEBEN! Tippe "${confirmText}"`,
+        placeHolder: confirmText,
+      });
+
+      if (input !== confirmText) return;
+
+      // Native Wipe (Windows)
+      if (ctx.platform === "windows") {
+        vscode.window.withProgress({
+          location: vscode.ProgressLocation.Notification,
+          title: `Wiping ${device.label}...`,
+          cancellable: true
+        }, async (progress, token) => {
+          const rawHandler = new RawDeviceHandler();
+          try {
+            // Wipe first 100MB by default for speed, or full?
+            // Let's ask user or default to full? Full wipe is slow.
+            // Usually "Wipe" implies full secure erase.
+            // Let's do full wipe.
+            await rawHandler.wipeDevice(device.rawWritePath, device.sizeBytes, (percent, speed) => {
+              progress.report({ message: `${percent.toFixed(1)}% (${speed})`, increment: 0 });
+            });
+            vscode.window.showInformationMessage(`Wipe erfolgreich: ${device.label}`);
+          } catch (error) {
+            vscode.window.showErrorMessage(`Wipe fehlgeschlagen: ${error}`);
+          }
+        });
+        return;
+      }
+
+      // Linux/macOS
+      const plan = planBuilder.wipe(device);
+      const commands = plan.steps.map(s => s.command!);
+      
+      await runner.run(`Wipe ${device.label}`, commands, {
+        deviceId: device.id
+      });
+    })
+  );
+
+  // ==========================================================================
+  // RPI HEADLESS SETUP
+  // ==========================================================================
+  context.subscriptions.push(
+    vscode.commands.registerCommand("usb-commander.rpiSetup", async (item?: DeviceItem) => {
+      let device: UsbDevice | undefined;
+      if (item?.device && item.itemType === "device") {
+        device = item.device;
+      } else {
+        device = await selectDevice(deviceProvider, safetyPolicy);
+      }
+      if (!device) return;
+
+      // Wizard
+      const enableSsh = await vscode.window.showQuickPick(["Ja", "Nein"], { placeHolder: "SSH aktivieren?" }) === "Ja";
+      
+      let username, password;
+      if (await vscode.window.showQuickPick(["Ja", "Nein"], { placeHolder: "Benutzer konfigurieren?" }) === "Ja") {
+        username = await vscode.window.showInputBox({ prompt: "Benutzername", value: "pi" });
+        password = await vscode.window.showInputBox({ prompt: "Passwort", password: true });
+      }
+
+      let wifiSsid, wifiPassword, wifiCountry;
+      if (await vscode.window.showQuickPick(["Ja", "Nein"], { placeHolder: "WLAN konfigurieren?" }) === "Ja") {
+        wifiSsid = await vscode.window.showInputBox({ prompt: "SSID (Netzwerkname)" });
+        wifiPassword = await vscode.window.showInputBox({ prompt: "WLAN Passwort", password: true });
+        wifiCountry = await vscode.window.showInputBox({ prompt: "Ländercode (z.B. DE, US)", value: "DE" });
+      }
+
+      if (!enableSsh && !username && !wifiSsid) return;
+
+      const configurator = new RpiConfigurator();
+      try {
+        const files = await configurator.configure(device, {
+          enableSsh,
+          username,
+          password,
+          wifiSsid,
+          wifiPassword,
+          wifiCountry
+        });
+        vscode.window.showInformationMessage(`RPi Konfiguration geschrieben: ${files.join(", ")}`);
+      } catch (error) {
+        vscode.window.showErrorMessage(`Fehler bei RPi Konfiguration: ${error}`);
+      }
+    })
+  );
+
+  // ==========================================================================
+  // VERIFY IMAGE
+  // ==========================================================================
+  context.subscriptions.push(
+    vscode.commands.registerCommand("usb-commander.verifyImage", async () => {
+      const uri = await vscode.window.showOpenDialog({
+        canSelectFiles: true,
+        title: "Image zur Überprüfung auswählen"
+      });
+      if (!uri || uri.length === 0) return;
+
+      const verifier = new ImageVerifier();
+      
+      await vscode.window.withProgress({
+        location: vscode.ProgressLocation.Notification,
+        title: "Berechne Hashes...",
+        cancellable: true
+      }, async (progress) => {
+        const hashes = await verifier.calculateHashes(uri[0].fsPath, (p) => {
+          progress.report({ message: `${p.toFixed(0)}%` });
+        });
+
+        const expected = await vscode.window.showInputBox({
+          prompt: "Erwarteten Hash eingeben (optional)",
+          placeHolder: "SHA256, MD5 oder SHA1"
+        });
+
+        let matchInfo = "";
+        if (expected) {
+          const match = verifier.verify(hashes.sha256, expected) || 
+                        verifier.verify(hashes.md5, expected) || 
+                        verifier.verify(hashes.sha1, expected);
+          matchInfo = match ? "\n✅ HASH MATCH!" : "\n❌ HASH MISMATCH!";
+        }
+
+        const doc = await vscode.workspace.openTextDocument({
+          content: `File: ${uri[0].fsPath}\n\nMD5:    ${hashes.md5}\nSHA1:   ${hashes.sha1}\nSHA256: ${hashes.sha256}${matchInfo}`
+        });
+        await vscode.window.showTextDocument(doc);
+      });
     })
   );
 
@@ -1262,6 +1615,150 @@ export function registerCommands(
       } else {
         vscode.window.showErrorMessage("Konnte Ordner nicht zum Workspace hinzufügen.");
       }
+    })
+  );
+
+  // ==========================================================================
+  // TRUST DEVICE
+  // ==========================================================================
+  const trustStore = new DeviceTrustStore(context.globalStorageUri.fsPath);
+
+  context.subscriptions.push(
+    vscode.commands.registerCommand("usb-commander.trustDevice", async (item?: DeviceItem) => {
+      let device: UsbDevice | undefined;
+      if (item?.device && item.itemType === "device") {
+        device = item.device;
+      } else {
+        device = await selectDevice(deviceProvider, safetyPolicy);
+      }
+      if (!device) return;
+
+      try {
+        await trustStore.addTrustedDevice(device);
+        vscode.window.showInformationMessage(`${device.label} als vertrauenswürdig markiert.`);
+        deviceProvider.refresh();
+      } catch (error) {
+        vscode.window.showErrorMessage(`Fehler: ${error}`);
+      }
+    })
+  );
+
+  context.subscriptions.push(
+    vscode.commands.registerCommand("usb-commander.untrustDevice", async (item?: DeviceItem) => {
+      let device: UsbDevice | undefined;
+      if (item?.device && item.itemType === "device") {
+        device = item.device;
+      } else {
+        device = await selectDevice(deviceProvider, safetyPolicy);
+      }
+      if (!device || !device.serial) return;
+
+      trustStore.removeTrustedDevice(device.serial);
+      vscode.window.showInformationMessage(`${device.label} aus Vertrauensliste entfernt.`);
+      deviceProvider.refresh();
+    })
+  );
+
+  // ==========================================================================
+  // CLONE DEVICE
+  // ==========================================================================
+  context.subscriptions.push(
+    vscode.commands.registerCommand("usb-commander.cloneDevice", async (item?: DeviceItem) => {
+      let sourceDevice: UsbDevice | undefined;
+      if (item?.device && item.itemType === "device") {
+        sourceDevice = item.device;
+      } else {
+        sourceDevice = await selectDevice(deviceProvider, safetyPolicy);
+      }
+      if (!sourceDevice) return;
+
+      // Select target devices
+      const allDevices = deviceProvider.getDevices().filter(d => d.id !== sourceDevice!.id && !safetyPolicy.isBlocked(d));
+      
+      if (allDevices.length === 0) {
+        vscode.window.showWarningMessage("Keine Ziel-Geräte verfügbar.");
+        return;
+      }
+
+      const targetItems = allDevices.map(d => ({
+        label: d.label,
+        description: `${Math.round(d.sizeBytes / 1024 / 1024 / 1024)} GB`,
+        picked: false,
+        device: d
+      }));
+
+      const selected = await vscode.window.showQuickPick(targetItems, {
+        placeHolder: "Ziel-Geräte auswählen (Mehrfachauswahl)",
+        canPickMany: true
+      });
+
+      if (!selected || selected.length === 0) return;
+
+      const targets = selected.map(s => s.device);
+      const cloneEngine = new CloneEngine(runner);
+
+      try {
+        await cloneEngine.cloneDevice(sourceDevice, targets, true);
+      } catch (error) {
+        vscode.window.showErrorMessage(`Klonen fehlgeschlagen: ${error}`);
+      }
+    })
+  );
+
+  // ==========================================================================
+  // DEVICE DETAILS
+  // ==========================================================================
+  context.subscriptions.push(
+    vscode.commands.registerCommand("usb-commander.deviceDetails", async (item?: DeviceItem) => {
+      let device: UsbDevice | undefined;
+      if (item?.device && item.itemType === "device") {
+        device = item.device;
+      } else {
+        device = await selectDevice(deviceProvider, safetyPolicy);
+      }
+      if (!device) return;
+
+      const isTrusted = trustStore.isTrusted(device);
+      const trustWarning = trustStore.getTrustWarning(device);
+
+      const details = [
+        `# ${device.label}`,
+        '',
+        `**ID:** ${device.id}`,
+        `**Pfad:** ${device.devicePath}`,
+        `**Raw-Pfad:** ${device.rawWritePath}`,
+        `**Größe:** ${(device.sizeBytes / 1024 / 1024 / 1024).toFixed(2)} GB`,
+        '',
+        `**Vertrauensstatus:** ${isTrusted ? '✅ Vertrauenswürdig' : '⚠️ Unbekannt'}`,
+        trustWarning ? `**Warnung:** ${trustWarning}` : '',
+        '',
+        `**Hersteller:** ${device.vendor || 'Unbekannt'}`,
+        `**Modell:** ${device.model || 'Unbekannt'}`,
+        `**Seriennummer:** ${device.serial || 'Keine'}`,
+        `**Bus-Typ:** ${device.busType || 'Unbekannt'}`,
+        `**Wechselmedium:** ${device.isRemovable ? 'Ja' : 'Nein'}`,
+        `**System-Disk:** ${device.isSystemDisk ? '⚠️ JA' : 'Nein'}`,
+        '',
+        `**Partitionen:** ${device.partitions?.length || 0}`,
+        ''
+      ];
+
+      if (device.partitions && device.partitions.length > 0) {
+        device.partitions.forEach(p => {
+          details.push(`### Partition ${p.index}`);
+          details.push(`- **FS-Typ:** ${p.fsType || 'Unbekannt'}`);
+          details.push(`- **Label:** ${p.label || 'Kein Label'}`);
+          details.push(`- **Größe:** ${p.sizeBytes ? (p.sizeBytes / 1024 / 1024 / 1024).toFixed(2) + ' GB' : 'Unbekannt'}`);
+          details.push(`- **Mountpoints:** ${p.mountpoints.length > 0 ? p.mountpoints.join(', ') : 'Nicht gemountet'}`);
+          details.push('');
+        });
+      }
+
+      const doc = await vscode.workspace.openTextDocument({
+        content: details.filter(l => l !== '').join('\n'),
+        language: 'markdown'
+      });
+      await vscode.window.showTextDocument(doc);
     })
   );
 }

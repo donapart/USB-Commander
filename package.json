@@ -53,6 +53,26 @@
         "icon": "$(save)"
       },
       {
+        "command": "usb-commander.reclaimSpace",
+        "title": "USB: Factory Reset",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "usb-commander.createNetboot",
+        "title": "USB: Create Netboot Stick",
+        "icon": "$(globe)"
+      },
+      {
+        "command": "usb-commander.windowsToGo",
+        "title": "USB: Windows To Go",
+        "icon": "$(window)"
+      },
+      {
+        "command": "usb-commander.wipe",
+        "title": "USB: Secure Wipe",
+        "icon": "$(trash)"
+      },
+      {
         "command": "usb-commander.testBoot",
         "title": "USB: Test Boot (QEMU)",
         "icon": "$(vm)"
@@ -98,6 +118,36 @@
         "icon": "$(cloud-download)"
       },
       {
+        "command": "usb-commander.downloadDistro",
+        "title": "Download Distro",
+        "icon": "$(cloud-download)"
+      },
+      {
+        "command": "usb-commander.refreshDistroCatalog",
+        "title": "Refresh Catalog",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "usb-commander.createPersistence",
+        "title": "USB: Create Persistence File",
+        "icon": "$(database)"
+      },
+      {
+        "command": "usb-commander.generateUnattended",
+        "title": "Generate Unattended Config",
+        "icon": "$(file-code)"
+      },
+      {
+        "command": "usb-commander.readMbr",
+        "title": "Debug: Read MBR (Native)",
+        "icon": "$(bug)"
+      },
+      {
+        "command": "usb-commander.exploreDevice",
+        "title": "Explore Files",
+        "icon": "$(folder-opened)"
+      },
+      {
         "command": "usb-commander.healthCheck",
         "title": "USB: Health Check",
         "icon": "$(heart)"
@@ -116,6 +166,36 @@
         "command": "usb-commander.applyProfile",
         "title": "USB: Apply Profile",
         "icon": "$(play)"
+      },
+      {
+        "command": "usb-commander.rpiSetup",
+        "title": "RPi: Headless Setup",
+        "icon": "$(settings-gear)"
+      },
+      {
+        "command": "usb-commander.verifyImage",
+        "title": "Verify Image Hash",
+        "icon": "$(shield)"
+      },
+      {
+        "command": "usb-commander.trustDevice",
+        "title": "Als vertrauenswürdig markieren",
+        "icon": "$(verified)"
+      },
+      {
+        "command": "usb-commander.untrustDevice",
+        "title": "Aus Vertrauensliste entfernen",
+        "icon": "$(close)"
+      },
+      {
+        "command": "usb-commander.cloneDevice",
+        "title": "USB: Clone Device",
+        "icon": "$(copy)"
+      },
+      {
+        "command": "usb-commander.deviceDetails",
+        "title": "Device Details",
+        "icon": "$(info)"
       }
     ],
     "keybindings": [
@@ -141,11 +221,7 @@
         "usbCommander.safety.confirmationMode": {
           "type": "string",
           "default": "typed",
-          "enum": [
-            "typed",
-            "dialog",
-            "both"
-          ],
+          "enum": ["typed", "dialog", "both"],
           "enumDescriptions": [
             "Require typing confirmation code (most secure)",
             "Simple dialog confirmation",
@@ -196,12 +272,7 @@
         "usbCommander.logLevel": {
           "type": "string",
           "default": "info",
-          "enum": [
-            "debug",
-            "info",
-            "warn",
-            "error"
-          ],
+          "enum": ["debug", "info", "warn", "error"],
           "description": "Log level for Output Channel."
         }
       }
@@ -228,6 +299,10 @@
         {
           "id": "usb-commander.jobs",
           "name": "Jobs"
+        },
+        {
+          "id": "usb-commander.distroCatalog",
+          "name": "Distro Library"
         }
       ]
     },
@@ -247,6 +322,11 @@
           "command": "usb-commander.refreshProfiles",
           "when": "view == usb-commander.profiles",
           "group": "navigation"
+        },
+        {
+          "command": "usb-commander.refreshDistroCatalog",
+          "when": "view == usb-commander.distroCatalog",
+          "group": "navigation"
         }
       ],
       "view/item/context": [
@@ -257,6 +337,16 @@
         },
         {
           "command": "usb-commander.testBoot",
+          "when": "view == usb-commander.devices && viewItem == device",
+          "group": "inline"
+        },
+        {
+          "command": "usb-commander.downloadDistro",
+          "when": "view == usb-commander.distroCatalog && viewItem == distroVersion",
+          "group": "inline"
+        },
+        {
+          "command": "usb-commander.exploreDevice",
           "when": "view == usb-commander.devices && viewItem == device",
           "group": "inline"
         },
@@ -281,30 +371,125 @@
           "group": "inline"
         }
       ]
-    }
+    },
+    "walkthroughs": [
+      {
+        "id": "usb-commander.gettingStarted",
+        "title": "Getting Started with USB Commander",
+        "description": "Learn how to flash your first bootable USB drive safely",
+        "steps": [
+          {
+            "id": "openView",
+            "title": "Open USB Commander",
+            "description": "Click the USB icon in the Activity Bar to open USB Commander.\n[Open USB Commander](command:usb-commander.devices.focus)",
+            "media": {
+              "markdown": "walkthroughs/getting-started.md"
+            }
+          },
+          {
+            "id": "scanDevices",
+            "title": "Scan for Devices",
+            "description": "Scan for connected USB devices.\n[Scan Devices](command:usb-commander.scan)",
+            "media": {
+              "markdown": "walkthroughs/getting-started.md"
+            }
+          },
+          {
+            "id": "flashWizard",
+            "title": "Use the Flash Wizard",
+            "description": "The Flash Wizard guides you through the flashing process step-by-step.\n[Open Flash Wizard](command:usb-commander.flashWizard)",
+            "media": {
+              "markdown": "walkthroughs/getting-started.md"
+            }
+          }
+        ]
+      },
+      {
+        "id": "usb-commander.advancedFeatures",
+        "title": "Advanced Features",
+        "description": "Explore Ventoy, QEMU testing, profiles, and more",
+        "steps": [
+          {
+            "id": "ventoy",
+            "title": "Multi-Boot with Ventoy",
+            "description": "Install Ventoy to create a multi-boot USB drive.\n[Learn about Ventoy](command:usb-commander.ventoyInstall)",
+            "media": {
+              "markdown": "walkthroughs/advanced-features.md"
+            }
+          },
+          {
+            "id": "qemu",
+            "title": "Test with QEMU",
+            "description": "Test your bootable USB or ISO without rebooting.\n[Test ISO](command:usb-commander.testIso)",
+            "media": {
+              "markdown": "walkthroughs/advanced-features.md"
+            }
+          },
+          {
+            "id": "profiles",
+            "title": "Automation with Profiles",
+            "description": "Create profiles to automate complex workflows.\n[Create Profile](command:usb-commander.createProfile)",
+            "media": {
+              "markdown": "walkthroughs/advanced-features.md"
+            }
+          }
+        ]
+      },
+      {
+        "id": "usb-commander.safety",
+        "title": "Safety & Best Practices",
+        "description": "Learn how to use USB Commander safely and effectively",
+        "steps": [
+          {
+            "id": "safetyPolicy",
+            "title": "Understanding Safety Policy",
+            "description": "USB Commander uses a 3-tier safety system to protect your data.",
+            "media": {
+              "markdown": "walkthroughs/safety-best-practices.md"
+            }
+          },
+          {
+            "id": "auditLog",
+            "title": "Audit Logging",
+            "description": "Every operation is logged for accountability.\n[View Audit Log](command:usb-commander.showAuditLog)",
+            "media": {
+              "markdown": "walkthroughs/safety-best-practices.md"
+            }
+          },
+          {
+            "id": "backupRecovery",
+            "title": "Backup & Recovery",
+            "description": "Create backups and recover from failed operations.",
+            "media": {
+              "markdown": "walkthroughs/safety-best-practices.md"
+            }
+          }
+        ]
+      }
+    ]
   },
   "scripts": {
-    
     "build": "tsc -p ./",
     "watch": "tsc -watch -p ./",
+    "compile": "webpack",
+    "watch-webpack": "webpack --watch",
     "lint": "eslint src --ext ts",
-    "test": "npm run build && node ./dist/test/runTest.js",
-    "package": "vsce package"
+    "test": "npm run build && node ./dist/test/runTest.js"
   },
   "devDependencies": {
-    "@types/mocha": "^10.0.6",
     "@types/node": "^20.x",
     "@types/vscode": "^1.90.0",
+    "@types/mocha": "^10.0.6",
     "@typescript-eslint/eslint-plugin": "^7.0.0",
     "@typescript-eslint/parser": "^7.0.0",
     "@vscode/test-electron": "^2.3.8",
     "@vscode/vsce": "^2.24.0",
     "eslint": "^8.56.0",
     "mocha": "^10.2.0",
-    "ts-loader": "^9.5.4",
     "typescript": "^5.4.0",
-    "webpack": "^5.104.0",
-    "webpack-cli": "^6.0.1"
+    "webpack": "^5.90.0",
+    "webpack-cli": "^5.1.4",
+    "ts-loader": "^9.5.1"
   },
   "dependencies": {
     "simple-plist": "^1.4.0"

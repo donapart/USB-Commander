@@ -5,6 +5,7 @@ const open = util.promisify(fs.open);
 const read = util.promisify(fs.read);
 const write = util.promisify(fs.write);
 const close = util.promisify(fs.close);
+const fstat = util.promisify(fs.fstat);
 
 export class RawDeviceHandler {
     /**
@@ -64,6 +65,121 @@ export class RawDeviceHandler {
             }
         } catch (error) {
             throw new Error(`Failed to write sector ${sector} to ${devicePath}: ${error}`);
+        } finally {
+            if (fd !== undefined) await close(fd);
+        }
+    }
+
+    /**
+     * Creates a backup of the entire device to a file.
+     * @param devicePath Source device path
+     * @param imagePath Target file path
+     * @param sizeBytes Total size of device (for progress)
+     * @param onProgress Callback for progress (0-100)
+     */
+    public async backupDevice(
+        devicePath: string, 
+        imagePath: string, 
+        sizeBytes: number,
+        onProgress?: (percent: number, speed: string) => void
+    ): Promise<void> {
+        const chunkSize = 4 * 1024 * 1024; // 4MB chunks
+        const buffer = Buffer.alloc(chunkSize);
+        
+        let sourceFd: number | undefined;
+        let targetFd: number | undefined;
+        
+        try {
+            // Open Source (Device)
+            const readFlags = process.platform === 'win32' ? 'r' : 'rs';
+            sourceFd = await open(devicePath, readFlags);
+
+            // Open Target (File)
+            targetFd = await open(imagePath, 'w');
+
+            let bytesProcessed = 0;
+            const startTime = Date.now();
+            let lastProgressTime = 0;
+
+            while (bytesProcessed < sizeBytes) {
+                // Calculate remaining bytes
+                const remaining = sizeBytes - bytesProcessed;
+                const currentChunkSize = Math.min(chunkSize, remaining);
+
+                // Read
+                const { bytesRead } = await read(sourceFd, buffer, 0, currentChunkSize, bytesProcessed);
+                if (bytesRead === 0) break; // EOF
+
+                // Write
+                await write(targetFd, buffer, 0, bytesRead, null); // null position = append
+
+                bytesProcessed += bytesRead;
+
+                // Progress
+                const now = Date.now();
+                if (onProgress && (now - lastProgressTime > 500 || bytesProcessed === sizeBytes)) {
+                    const percent = (bytesProcessed / sizeBytes) * 100;
+                    const elapsedSeconds = (now - startTime) / 1000;
+                    const speedBytesPerSec = bytesProcessed / elapsedSeconds;
+                    const speedMbPerSec = (speedBytesPerSec / 1024 / 1024).toFixed(1);
+                    
+                    onProgress(percent, `${speedMbPerSec} MB/s`);
+                    lastProgressTime = now;
+                }
+            }
+        } catch (error) {
+            throw new Error(`Backup failed: ${error}`);
+        } finally {
+            if (sourceFd !== undefined) await close(sourceFd);
+            if (targetFd !== undefined) await close(targetFd);
+        }
+    }
+
+    /**
+     * Wipes the device by writing zeros.
+     * @param devicePath Target device path
+     * @param sizeBytes Size to wipe (or first N bytes)
+     * @param onProgress Callback
+     */
+    public async wipeDevice(
+        devicePath: string,
+        sizeBytes: number,
+        onProgress?: (percent: number, speed: string) => void
+    ): Promise<void> {
+        const chunkSize = 4 * 1024 * 1024; // 4MB
+        const buffer = Buffer.alloc(chunkSize, 0); // Zero filled
+
+        let fd: number | undefined;
+
+        try {
+            const flags = process.platform === 'win32' ? 'r+' : 'rs+';
+            fd = await open(devicePath, flags);
+
+            let bytesProcessed = 0;
+            const startTime = Date.now();
+            let lastProgressTime = 0;
+
+            while (bytesProcessed < sizeBytes) {
+                const remaining = sizeBytes - bytesProcessed;
+                const currentChunkSize = Math.min(chunkSize, remaining);
+
+                const { bytesWritten } = await write(fd, buffer, 0, currentChunkSize, bytesProcessed);
+                
+                bytesProcessed += bytesWritten;
+
+                const now = Date.now();
+                if (onProgress && (now - lastProgressTime > 500 || bytesProcessed === sizeBytes)) {
+                    const percent = (bytesProcessed / sizeBytes) * 100;
+                    const elapsedSeconds = (now - startTime) / 1000;
+                    const speedBytesPerSec = bytesProcessed / elapsedSeconds;
+                    const speedMbPerSec = (speedBytesPerSec / 1024 / 1024).toFixed(1);
+                    
+                    onProgress(percent, `${speedMbPerSec} MB/s`);
+                    lastProgressTime = now;
+                }
+            }
+        } catch (error) {
+            throw new Error(`Wipe failed: ${error}`);
         } finally {
             if (fd !== undefined) await close(fd);
         }
